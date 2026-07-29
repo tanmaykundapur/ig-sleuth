@@ -1,4 +1,4 @@
-# InstaSleuth
+# InstaSLEUTH
 
 Upload your Instagram data export and see what's actually in it: who doesn't follow you back, who followed you first, your biggest fans, and more. Nothing is stored. Your file is processed and discarded the moment your results are returned.
 
