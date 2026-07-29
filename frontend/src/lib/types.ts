@@ -39,6 +39,7 @@ export interface ProfileInfo {
 export interface AnalyzeResponse {
     connections: ConnectionsAnalysisResult;
     profile: ProfileInfo;
+    warnings?: string[];
 }
 
 export interface MutualTimeline {
