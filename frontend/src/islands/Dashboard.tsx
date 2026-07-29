@@ -6,6 +6,7 @@ import ExportInstructions from "./ExportInstructions";
 import FollowFirstLeaderboard from "./FollowFirstLeaderboard";
 import StatsOverview from "./StatsOverview";
 import UploadForm from "./UploadForm";
+import WarningsBanner from "./WarningsBanner";
 
 export default function Dashboard() {
     const [result, setResult] = useState<AnalyzeResponse | null>(null);
@@ -68,6 +69,9 @@ function DashboardContent({ result }: { result: AnalyzeResponse }) {
 
     return (
         <div className="w-full flex flex-col gap-8">
+            {result.warnings && result.warnings.length > 0 && (
+                <WarningsBanner messages={result.warnings} />
+            )}
             <StatsOverview
                 profileInfo={profileInfo}
                 totalFollowing={totalFollowing}

@@ -103,7 +103,9 @@ def get_relationship(rels_for_user: list[Relationship], rel_type: RelationshipTy
             return rel
     return None
 
-# Groups Relationship list by username
+# Groups Relationship list by username. Deduplication of exact duplicate
+# (username, relationship_type) pairs now happens in `parse_connections` so
+# the snapshot sent to the frontend is already clean.
 def group_by_username(snapshot: ConnectionsSnapshot) -> dict[str, list[Relationship]]:
     relationships = defaultdict(list)
     for rel in snapshot.relationships:
@@ -115,5 +117,6 @@ def group_by_username(snapshot: ConnectionsSnapshot) -> dict[str, list[Relations
 def to_identity_set(snapshot: ConnectionsSnapshot) -> set[tuple[str, RelationshipType]]:
     x = set()
     for rel in snapshot.relationships:
-        x.add([rel.username, rel.relationship_type])
+        # Use a tuple — sets require hashable elements, and lists aren't hashable.
+        x.add((rel.username, rel.relationship_type))
     return x
