@@ -1,0 +1,12 @@
+# Allow all crawlers. The /stats route is an internal-use JSON
+# endpoint that powers the landing-page counter; it's not surfaced
+# anywhere in the site's UI, so we explicitly exclude it from
+# indexing to keep search results clean.
+#
+# Update the Sitemap URL below once PUBLIC_SITE_URL is finalized
+# at deploy time (the placeholder matches astro.config.mjs).
+User-agent: *
+Allow: /
+Disallow: /stats
+
+Sitemap: https://instasleuth.com/sitemap-index.xml

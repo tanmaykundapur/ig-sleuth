@@ -2,7 +2,10 @@
 import Dashboard from "../islands/Dashboard";
 import BaseLayout from "../layouts/BaseLayout.astro";
 ---
-<BaseLayout>
+<BaseLayout
+    title="Analyze Your Instagram Export | InstaSleuth"
+    description="Upload your Instagram data export to see who unfollowed you and your mutuals. Server-side, no data retention — drop your zip and you're done."
+>
     <div class="max-w-lg mx-auto w-full flex flex-col gap-8">
         <Dashboard client:load />
     </div>
