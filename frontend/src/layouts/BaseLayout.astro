@@ -1,14 +1,82 @@
 ---
 // BaseLayout.astro
+//
+// Single source of truth for SEO meta tags. Every page MUST pass a
+// `title` (≤60 chars) and a `description` (≤155 chars). Canonical URL,
+// Open Graph, Twitter Card, and JSON-LD SoftwareApplication are all
+// derived from those two props plus Astro.site / Astro.url.
+//
+// `Astro.site` is set in astro.config.mjs (process.env.PUBLIC_SITE_URL
+// || 'https://instasleuth.com'), so it's defined at build time.
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import "../styles/global.css";
+
+export interface Props {
+    title: string;
+    description: string;
+}
+
+const { title, description } = Astro.props;
+
+const site = Astro.site ?? new URL("https://instasleuth.com");
+const canonicalURL = new URL(Astro.url.pathname, site);
+const ogImageURL = new URL("/og-image.svg", site);
+
+// SoftwareApplication schema. `offers.price: "0"` is set explicitly
+// (rather than omitted) so Google is eligible to render a "Free"
+// badge in rich results for queries like "free instagram follower
+// tool" or "instagram export analyzer".
+const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "InstaSleuth",
+    "description": description,
+    "url": canonicalURL.toString(),
+    "image": ogImageURL.toString(),
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web",
+    "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+    },
+    "featureList": [
+        "No login required",
+        "No data retention after analysis",
+        "Analyzes Instagram data export",
+        "Open source",
+    ],
+};
 ---
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>InstaSleuth</title>
+
+        <!-- Primary meta -->
+        <title>{title}</title>
+        <meta name="title" content={title} />
+        <meta name="description" content={description} />
+        <link rel="canonical" href={canonicalURL} />
+
+        <!-- Open Graph -->
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalURL} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={ogImageURL} />
+
+        <!-- Twitter Card (uses `name=`, not `property=` — Twitter's
+             validator specifically requires this namespace.) -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:url" content={canonicalURL} />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={ogImageURL} />
+
+        <!-- Structured data: SoftwareApplication for rich results. -->
+        <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     </head>
     <body class="min-h-screen flex flex-col bg-white text-gray-900">
         <Header />
