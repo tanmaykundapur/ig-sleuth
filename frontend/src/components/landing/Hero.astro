@@ -2,7 +2,9 @@
 // components/landing/Hero.astro
 import RotatingHeadline from "../../islands/RotatingHeadline";
 import DashboardPreview from "./DashboardPreview.astro";
+import StatsCounter from "../../islands/StatsCounter";
 ---
+
 <section class="w-full flex flex-col items-center text-center gap-4 py-4 md:py-8">
 
     <h1 class="text-5xl md:text-5xl font-bold leading-tight h-45 md:h-16 overflow-hidden flex items-center justify-center">
@@ -15,6 +17,11 @@ import DashboardPreview from "./DashboardPreview.astro";
         Upload your Instagram export and get a clean breakdown of your followers,
         mutuals, and more.
     </p>
+
+    <!-- client:load — sits directly under the caption so the social-
+         proof reads as a continuation of "why upload?" not as a separate
+         banner. -->
+    <StatsCounter client:load />
 
     <DashboardPreview />
 
