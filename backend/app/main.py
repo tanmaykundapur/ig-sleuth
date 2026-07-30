@@ -1,4 +1,5 @@
 import os
+import time
 import fnmatch
 import base64
 import json, tempfile, zipfile
@@ -9,8 +10,11 @@ from .analysis.connections import group_by_username, mutuals, not_following_back
 from .models.connections import ConnectionsSnapshot, Relationship, RelationshipType, ConnectionsDiff, ConnectionsAnalysisResult
 from .models.profile import ProfileInfo
 from .models.response import AnalyzeResponse
+from .models.usage import UsageStats
 from .parsers.profile import parse_profile
-from fastapi import FastAPI, File, UploadFile, HTTPException, Request
+from .storage.usage import record_analysis, get_public_stats
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, BackgroundTasks
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -27,13 +31,37 @@ allowed_origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:4321").spl
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_methods=["POST"],
+    # GET is needed for `/` and `/stats`; POST for `/analyze`. Other
+    # methods are still blocked so a misconfigured client can't
+    # inadvertently DELETE/PUT something.
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
 @app.get("/")
 def home():
     return {"Hello": "World"}
+
+
+@limiter.limit("120/minute")
+@app.get("/stats", response_model=UsageStats)
+def stats(request: Request) -> UsageStats:
+    """Public, anonymous aggregate usage stats.
+
+    No PII is ever returned or stored — see `app/storage/usage.py`
+    for the privacy contract and `app/models/usage.py` for the
+    response shape. Safe to expose without auth. Rate-limited to
+    120/minute so a runaway poller can't spam disk-reads even
+    though the response is cheap.
+
+    NOTE: `request` is REQUIRED by slowapi's `@limiter.limit` —
+    slowapi inspects the *parameter name* (not just the type) for
+    `request` or `websocket`, and raises at decoration time otherwise.
+    Don't rename it to `_request` even though the body doesn't use
+    it, or the server will fail to import (see
+    `backend/tests/test_app_bootstrap.py` for the regression test).
+    """
+    return get_public_stats()
 
 def safe_extract(zip_path: Path, extract_to: Path, patterns: list[str]) -> None:
     with zipfile.ZipFile(zip_path) as zf:
@@ -67,12 +95,22 @@ def encode_profile_picture(path: Path) -> str:
 # =============================================================================================================
 @app.post("/analyze")
 @limiter.limit("5/minute")
-async def analyze(request: Request, file: UploadFile):
+async def analyze(request: Request, background_tasks: BackgroundTasks, file: UploadFile):
+    # Wall-clock the whole upload-and-parse cycle so the percentile
+    # emitted to /stats reflects "what the user experienced", not
+    # just the parser hot path.
+    started = time.monotonic()
+
+    # No try/except here — failure paths flow into the dedicated
+    # exception handlers below, which record into the counter and
+    # return JSONResponse. Wrapping the body in try/except would
+    # silently double-record by making the handler think the request
+    # succeeded.
     contents = await file.read()
-    
+
     if len(contents) > MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=400, detail="File too large")
-    
+
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         zip_path = tmp_path / "upload.zip"
@@ -157,8 +195,76 @@ async def analyze(request: Request, file: UploadFile):
     # Both are needed because neither alone is conclusive.
     warnings = detect_truncation_signals(zip_path, snapshot)
 
+    # Record successful analysis via BackgroundTask so it doesn't block
+    # the response. Failures are recorded in the `except` blocks below
+    # because BackgroundTasks don't fire on error paths.
+    background_tasks.add_task(
+        record_analysis,
+        success=True,
+        process_ms=int((time.monotonic() - started) * 1000),
+        warnings_count=len(warnings),
+    )
+
     return AnalyzeResponse(
         connections=connections_analysis_result,
         profile=profile_analysis_result,
         warnings=warnings,
     )
+
+# ---------------------------------------------------------------------------------------------------------------
+# Exception handlers — kept outside the /analyze body so the function
+# above stays linear and any error path records into the counter before
+# re-raising.
+# ---------------------------------------------------------------------------------------------------------------
+
+@app.exception_handler(HTTPException)
+async def _http_exception_handler(request: Request, exc: HTTPException):
+    """Surface the original HTTP status/detail AND record the failed
+    upload into the anonymous counter. BackgroundTasks aren't run on
+    error responses, so we have to record synchronously here."""
+    # We only count failures on POST /analyze — GET 404s on `/stats` etc.
+    # shouldn't pollute the counter.
+    if request.method == "POST" and request.url.path == "/analyze":
+        record_analysis(
+            success=False,
+            process_ms=0,
+            warnings_count=0,
+        )
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception):
+    """Any unhandled exception still gets counted so the counter
+    reflects total server-side activity, not just clean successes."""
+    if request.method == "POST" and request.url.path == "/analyze":
+        record_analysis(
+            success=False,
+            process_ms=0,
+            warnings_count=0,
+        )
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_exception_handler(request: Request, exc: RequestValidationError):
+    """FastAPI raises `RequestValidationError` (not `HTTPException`) for
+    malformed request bodies — e.g. POST /analyze with no `file` part.
+    Without an explicit handler here, the built-in 422 path would
+    bypass our counter entirely. Catch it the same way we catch
+    HTTPException so failed uploads from invalid bodies are counted.
+    """
+    # NOTE: we deliberately do NOT reuse `_http_exception_handler`
+    # because FastAPI's exception dispatch matches by class specificity
+    # — `RequestValidationError` is more specific than `HTTPException`,
+    # so a single combined handler would never fire for 422s.
+    if request.method == "POST" and request.url.path == "/analyze":
+        record_analysis(
+            success=False,
+            process_ms=0,
+            warnings_count=0,
+        )
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})

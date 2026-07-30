@@ -1,0 +1,9 @@
+# Dev-only dependencies for the backend test suite.
+# Install with: pip install -r requirements-dev.txt
+# prod deploys do NOT need these.
+
+pytest>=8.0
+# freezegun is intentionally NOT included — the storage tests use
+# `datetime.now(timezone.utc) - timedelta(...)` directly to seed the
+# in-memory state with historical dates, avoiding a third-party dep
+# that we'd need to keep pinned alongside Python itself.

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AnalyzeResponse } from "../lib/types";
+import { apiBase } from "../lib/api";
 
 interface Props {
     onResult: (result: AnalyzeResponse) => void;
@@ -57,7 +58,7 @@ export default function UploadForm({
                         onLoadingChange(true);
                         try {
                             const response = await fetch(
-                                `${import.meta.env.PUBLIC_API_URL}/analyze`,
+                                `${apiBase()}/analyze`,
                                 {
                                     method: "POST",
                                     body: formData,

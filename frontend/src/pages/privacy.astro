@@ -46,9 +46,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         <section class="flex flex-col gap-2">
             <h2 class="font-semibold text-gray-900">Anonymous usage counter</h2>
             <p class="text-sm text-gray-600">
-                We keep a simple count of how many times this tool has been used, so we can track its usage. This
-                counter does not store any information about you or the content of your upload; it's just a number
-                that increments.
+                We keep a small set of anonymous, aggregate usage statistics — none of which identify you:
+                the total number of analyses run, the count that succeeded, the count that failed,                the running total of warnings the analyzer flags across all uploads, the median (p50) and
+                95th-percentile (p95) processing latency, and a per-day breakdown of when the tool was used. First- and
+                last-use timestamps round out the record. Nothing about your IP, browser, session, or
+                Instagram data is stored — only running counters and aggregate timings. You can inspect
+                exactly what we store by visiting
+                <a href="/stats" class="text-accent hover:underline">/stats</a>;
+                it returns the full aggregate record and is safe to view publicly.
             </p>
         </section>
 
